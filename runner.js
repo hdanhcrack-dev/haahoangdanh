@@ -35,7 +35,6 @@ function loadCfg() {
   }, getVal('user_config', {}));
 }
 
-// ═══════════════════ INJECT SCRIPT (chạy trong page) ═══════════════════
 function buildInjectScript() {
   const cfg = loadCfg();
   const groqKeys = getVal('groq_api_keys', []);
@@ -51,14 +50,13 @@ function buildInjectScript() {
   const P = window.__HHD__ = { logs: [], phase: 'init', email: null, username: null, verifyLink: null };
   const emit = (t, m) => { P.logs.push({ t, m, ts: Date.now() }); console.log('[HHD]', t, m); };
 
-  // ═════════ AI CAPTCHA SOLVER ═════════
   async function solveCaptchaWithAI(query) {
     query = (query || '').trim();
     if (!query) return '';
     const isVi = /[àáảãạăắằẳẵặâấầẩẫậèéẻẽẹêếềểễệìíỉĩịòóỏõọôốồổỗộơớờởỡợùúủũụưứừửữựỳýỷỹỵđ]/i.test(query);
     const prompt = isVi
-      ? 'Trả lời captcha tiếng Việt, ngắn 1-3 từ. Toán chỉ ghi số.\\nHỏi: ' + query + '\\nĐáp:'
-      : 'Answer captcha in 1-3 words, math number only.\\nQ: ' + query + '\\nA:';
+      ? 'Trả lời captcha tiếng Việt, ngắn 1-3 từ. Toán chỉ ghi số. Hỏi: ' + query + ' Đáp:'
+      : 'Answer captcha in 1-3 words, math number only. Q: ' + query + ' A:';
     const models = ['llama-3.1-8b-instant', 'openai/gpt-oss-20b'];
     for (const key of GROQ_KEYS) {
       for (const model of models) {
@@ -67,15 +65,15 @@ function buildInjectScript() {
             method: 'POST',
             headers: { 'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              model,
+              model: model,
               messages: [{ role: 'user', content: prompt }],
               temperature: 0, max_tokens: 20
             })
           });
           if (!r.ok) continue;
           const d = await r.json();
-          let ans = (d.choices?.[0]?.message?.content || '').trim();
-          ans = ans.replace(/^["']+|["']+$/g, '').replace(/[.,!?;:()\\[\\]{}]/g, '').trim();
+          let ans = (d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content) || '';
+          ans = ans.trim().replace(/^["']+|["']+$/g, '').replace(/[.,!?;:()\\[\\]{}]/g, '').trim();
           if (ans && ans.length < 50) return ans;
         } catch (e) {}
       }
@@ -83,7 +81,6 @@ function buildInjectScript() {
     return '';
   }
 
-  // ═════════ DOM HELPERS ═════════
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const $ = s => document.querySelector(s);
   const $$ = s => Array.from(document.querySelectorAll(s));
@@ -105,7 +102,7 @@ function buildInjectScript() {
   const setInput = (el, v) => {
     if (!el) return;
     try {
-      const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value')?.set;
+      const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value').set;
       if (setter) setter.call(el, v); else el.value = v;
       el.dispatchEvent(new InputEvent('input', { bubbles: true, data: v }));
       el.dispatchEvent(new Event('change', { bubbles: true }));
@@ -121,7 +118,6 @@ function buildInjectScript() {
     return null;
   };
 
-  // ═════════ EMAIL (smailpro) ═════════
   async function fetchEmail() {
     for (let i = 0; i < 10; i++) {
       try {
@@ -166,7 +162,6 @@ function buildInjectScript() {
     return null;
   }
 
-  // ═════════ CAPTCHA (chỉ chạy trên hcaptcha.com) ═════════
   function initHcaptchaSolver() {
     if (!CFG.AUTO_SOLVE_CAPTCHA) return;
     const check = async () => {
@@ -177,7 +172,7 @@ function buildInjectScript() {
       }
       const challenge = $('.challenge-container') || $('div.challenge-input');
       if (challenge) {
-        const q = $('#prompt-question')?.innerText || $('.prompt-text')?.innerText || $('.prompt-question')?.innerText || '';
+        const q = ($('#prompt-question') && $('#prompt-question').innerText) || ($('.prompt-text') && $('.prompt-text').innerText) || '';
         if (!q) return;
         const ans = await solveCaptchaWithAI(q);
         if (!ans) return;
@@ -198,7 +193,6 @@ function buildInjectScript() {
     return;
   }
 
-  // ═════════ REGISTER ═════════
   window.__HHD_START_REG__ = async function () {
     try {
       emit('info', '🚀 Bắt đầu đăng ký...');
@@ -226,7 +220,6 @@ function buildInjectScript() {
       if (pEl) setInput(pEl, pass);
       await sleep(300);
 
-      // DOB — dropdown
       async function setDOB(sel, val) {
         const dd = $(sel);
         if (!dd) return false;
@@ -244,7 +237,6 @@ function buildInjectScript() {
       await setDOB('div[aria-label*="Year"], div[aria-label*="Năm"]', '1995');
       await sleep(300);
 
-      // Checkbox điều khoản
       const cb = $('input[type="checkbox"]');
       if (cb && !cb.checked) { cb.click(); await sleep(200); }
       else {
@@ -252,7 +244,6 @@ function buildInjectScript() {
         if (cbDiv && cbDiv.getAttribute('aria-checked') !== 'true') { cbDiv.click(); await sleep(200); }
       }
 
-      // Submit
       const submit = $('button[type="submit"]') || $$('button').find(b => /continue|tiếp tục|đăng ký|register/i.test(b.textContent));
       if (submit) {
         click(submit);
@@ -268,7 +259,6 @@ function buildInjectScript() {
     }
   };
 
-  // ═════════ VERIFY POLL ═════════
   window.__HHD_WAIT_VERIFY__ = async function () {
     if (!P.email) return false;
     emit('info', '⌛ Chờ mail verify...');
@@ -280,7 +270,6 @@ function buildInjectScript() {
     return true;
   };
 
-  // ═════════ GET TOKEN ═════════
   window.__HHD_GET_TOKEN__ = function () {
     try {
       const t = localStorage.token || sessionStorage.token;
@@ -289,13 +278,12 @@ function buildInjectScript() {
     return null;
   };
 
-  // ═════════ AUTO JOIN ═════════
   window.__HHD_JOIN__ = async function () {
     if (!CFG.AUTO_JOIN || !INVITES.length) return;
     emit('info', '🔗 Join ' + INVITES.length + ' server...');
     for (let i = 0; i < INVITES.length; i++) {
       const url = INVITES[i];
-      emit('info', `[${i+1}/${INVITES.length}] ${url}`);
+      emit('info', '[' + (i+1) + '/' + INVITES.length + '] ' + url);
       try {
         location.href = url;
         await sleep(5000);
@@ -313,7 +301,6 @@ function buildInjectScript() {
   `;
 }
 
-// ═══════════════════ PUPPETEER ═══════════════════
 async function createBrowser() {
   const cfg = loadCfg();
   const BROWSERLESS_TOKEN = process.env.BROWSERLESS_TOKEN;
@@ -321,7 +308,7 @@ async function createBrowser() {
   if (BROWSERLESS_TOKEN) {
     log('info', '🌐 Kết nối Browserless...');
     return await puppeteerExtra.connect({
-      browserWSEndpoint: `wss://chrome.browserless.io?token=${BROWSERLESS_TOKEN}&stealth=true`,
+      browserWSEndpoint: 'wss://chrome.browserless.io?token=' + BROWSERLESS_TOKEN + '&stealth=true',
       defaultViewport: { width: 1280, height: 800 }
     });
   }
@@ -341,12 +328,11 @@ async function registerOne(cfg) {
   const inject = buildInjectScript();
   await page.evaluateOnNewDocument(inject);
 
-  // Bắt log từ page
   page.on('console', msg => {
     const t = msg.text();
     if (t.includes('[HHD]')) {
       const parts = t.replace('[HHD]', '').trim().split(' ');
-      const type = parts[0]?.toLowerCase();
+      const type = parts[0] ? parts[0].toLowerCase() : 'info';
       const text = parts.slice(1).join(' ');
       if (['info', 'success', 'warning', 'error'].includes(type)) {
         log(type, text);
@@ -363,62 +349,55 @@ async function registerOne(cfg) {
     log('info', '✏️ Đang điền form...');
 
     await page.waitForFunction(
-      () => window.__HHD__?.phase === 'waiting-verify' || window.__HHD__?.phase === 'fail',
+      () => window.__HHD__ && (window.__HHD__.phase === 'waiting-verify' || window.__HHD__.phase === 'fail'),
       { timeout: 90000 }
     );
 
-    const phase = await page.evaluate(() => window.__HHD__?.phase);
+    const phase = await page.evaluate(() => window.__HHD__ ? window.__HHD__.phase : 'fail');
     if (phase === 'fail') {
       log('error', '✗ Reg fail');
       return null;
     }
 
     log('success', '✓ Đã submit — chờ verify');
-
-    // Poll mail
     await page.evaluate(() => window.__HHD_WAIT_VERIFY__());
 
-    // Chờ chuyển sang click.discord.com
     await page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 300000 }).catch(() => {
       log('warning', '⚠ Navigation timeout — có thể đã chuyển trang');
     });
     log('success', '✓ Đã vào link verify');
 
-    // Chờ về /channels
     await page.waitForFunction(
       () => location.pathname.includes('/channels') || location.pathname.includes('/register'),
       { timeout: 120000 }
     ).catch(() => {});
     await new Promise(r => setTimeout(r, 3000));
 
-    // Lấy token
     const token = await page.evaluate(() => window.__HHD_GET_TOKEN__());
-    const username = await page.evaluate(() => window.__HHD__?.username || 'unknown');
-    const email = await page.evaluate(() => window.__HHD__?.email || 'unknown');
+    const username = await page.evaluate(() => window.__HHD__ ? window.__HHD__.username : 'unknown');
+    const email = await page.evaluate(() => window.__HHD__ ? window.__HHD__.email : 'unknown');
 
     if (!token) { log('error', 'Không lấy được token'); return null; }
 
-    // Set profile
     try {
-      await page.evaluate(async ({ token, bio, pronouns }) => {
+      await page.evaluate(async (opts) => {
         await fetch('https://discord.com/api/v9/users/@me/profile', {
           method: 'PATCH',
-          headers: { 'Authorization': token, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ bio: bio || '', pronouns: pronouns || 'He/Him' })
+          headers: { 'Authorization': opts.token, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ bio: opts.bio || '', pronouns: opts.pronouns || 'He/Him' })
         });
         await new Promise(r => setTimeout(r, 1200));
         await fetch('https://discord.com/api/v9/hypesquad/online', {
           method: 'POST',
-          headers: { 'Authorization': token, 'Content-Type': 'application/json' },
+          headers: { 'Authorization': opts.token, 'Content-Type': 'application/json' },
           body: JSON.stringify({ house_id: Math.floor(Math.random() * 3) + 1 })
         });
-      }, { token, bio: cfg.BIO, pronouns: cfg.PRONOUNS });
+      }, { token: token, bio: cfg.BIO, pronouns: cfg.PRONOUNS });
       log('success', '✓ Set profile + hype');
     } catch (e) {
       log('warning', '⚠ Set profile fail: ' + e.message);
     }
 
-    // Auto join
     if (cfg.AUTO_JOIN) {
       try {
         await page.evaluate(() => window.__HHD_JOIN__());
@@ -427,7 +406,7 @@ async function registerOne(cfg) {
     }
 
     const short = {
-      token,
+      token: token,
       username: username.slice(0, 14),
       email: (email || '').split('@')[0].slice(0, 14),
       t: Date.now()
@@ -442,7 +421,7 @@ async function registerOne(cfg) {
   }
 }
 
-async function runRegister({ loop, count }) {
+async function runRegister(opts) {
   if (running) throw new Error('Tool đang chạy');
   running = true;
   shouldStop = false;
@@ -458,8 +437,8 @@ async function runRegister({ loop, count }) {
     while (!shouldStop) {
       i++;
       status.accounts = i;
-      status.current = `Acc #${i}`;
-      log('info', `\n══════ BẮT ĐẦU ACC #${i} ══════`);
+      status.current = 'Acc #' + i;
+      log('info', '\\n══════ BẮT ĐẦU ACC #' + i + ' ══════');
 
       try {
         const result = await registerOne(cfg);
@@ -470,19 +449,19 @@ async function runRegister({ loop, count }) {
             setVal('saved_tokens_list', list);
           }
           status.success++;
-          log('success', `✓ Acc #${i} OK — @${result.username}`);
+          log('success', '✓ Acc #' + i + ' OK — @' + result.username);
         } else {
           status.fail++;
-          log('error', `✗ Acc #${i} fail`);
+          log('error', '✗ Acc #' + i + ' fail');
         }
       } catch (e) {
         status.fail++;
-        log('error', `✗ Acc #${i} lỗi: ${e.message}`);
+        log('error', '✗ Acc #' + i + ' lỗi: ' + e.message);
       }
 
-      if (!loop && i >= count) break;
+      if (!opts.loop && i >= opts.count) break;
       if (shouldStop) break;
-      log('info', `⌛ Chờ ${cfg.WAIT_BETWEEN_LOOPS}s...`);
+      log('info', '⌛ Chờ ' + cfg.WAIT_BETWEEN_LOOPS + 's...');
       await new Promise(r => setTimeout(r, cfg.WAIT_BETWEEN_LOOPS * 1000));
     }
   } catch (e) {
@@ -497,7 +476,7 @@ async function runRegister({ loop, count }) {
     browser = null;
     running = false;
     status.running = false;
-    log('info', `══════ DONE — ${status.success} OK / ${status.fail} fail ══════`);
+    log('info', '══════ DONE — ' + status.success + ' OK / ' + status.fail + ' fail ══════');
   }
 }
 
